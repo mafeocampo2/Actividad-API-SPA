@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { useFocusEffect } from '@react-navigation/native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clientesApi } from '../api/services';
 import { Cita, Cliente } from '../api/types';
@@ -146,7 +147,7 @@ export default function ClientesScreen() {
     <View style={s.root}>
       <Circulo size={260} color={theme.colors.pink50} style={{ top: -110, left: -100 }} />
 
-      <ScrollView contentContainerStyle={[s.content, { paddingTop: 20 + insets.top }]} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView contentContainerStyle={[s.content, { paddingTop: 20 + insets.top }]} keyboardShouldPersistTaps="handled">
         {/* 1. Encabezado */}
         <View style={s.header}>
           <View style={{ flex: 1 }}>
@@ -302,7 +303,7 @@ export default function ClientesScreen() {
             )}
           </View>
         )}
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <BottomSheet
         visible={sheet !== null}

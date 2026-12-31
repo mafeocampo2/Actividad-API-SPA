@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+import { Text } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { AppButton, Field, Message, styles } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 
@@ -27,7 +28,11 @@ export default function LoginScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={[styles.screen, { justifyContent: 'center' }]}>
+    <KeyboardAwareScrollView
+      contentContainerStyle={[styles.screen, { justifyContent: 'center' }]}
+      keyboardShouldPersistTaps="handled"
+      bottomOffset={96} // deja a la vista el botón de abajo
+    >
       <Text style={styles.title}>Agenda de citas</Text>
       <Field
         label="Email"
@@ -46,6 +51,6 @@ export default function LoginScreen() {
       />
       <Message text={error} />
       <AppButton title="Iniciar sesión" onPress={handleLogin} loading={loading} />
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }

@@ -1,11 +1,10 @@
 import React from 'react';
 import Feather from '@expo/vector-icons/Feather';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleProp,
@@ -372,7 +371,9 @@ export function BottomSheet({
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* Sube la hoja por encima del teclado. El de react-native no sirve aquí: en Android
+          no siempre se entera del teclado dentro de un Modal. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Cerrar" />
         <View style={[styles.sheet, { paddingBottom: 22 + insets.bottom }]}>
           <View style={[styles.sheetHandle, !title && { marginBottom: 18 }]} />
