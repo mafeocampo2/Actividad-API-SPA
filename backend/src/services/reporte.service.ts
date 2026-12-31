@@ -8,7 +8,6 @@ const MAX_SERVICIOS_TOP = 4;
 
 
 export class ReporteService implements IReporteService {
-    // Awilix (modo CLASSIC) inyecta los servicios por el nombre del parámetro
     constructor(
         private citaService: ICitaService,
         private clienteService: IClienteService

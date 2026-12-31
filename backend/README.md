@@ -56,8 +56,9 @@ Los datos se guardan en **PostgreSQL** con **Prisma 7**, así que **no se pierde
 | `npm run db:reset` | **Borra todos los datos** y vuelve a crear la base desde cero |
 | `npm run db:studio` | Abre Prisma Studio para ver y editar los datos en el navegador |
 
-- Por defecto se usa el PostgreSQL local de `npm run db:local`. Para usar otra base, define `DATABASE_URL` en `backend/.env` (ver `.env.example`). Los comandos se corren desde la carpeta `backend/`.
-- En Render, `DATABASE_URL` la pone [render.yaml](../render.yaml) y al arrancar se corre `npm run db:setup`.
+- La conexión sale de `backend/.env.local` (lo crea `neon init`), luego de `backend/.env` y, si no existe ninguno, del PostgreSQL local de `npm run db:local`. Ninguno de los dos archivos se sube a git. Los comandos se corren desde la carpeta `backend/`.
+- **Cuidado:** con `.env.local` presente, todos los comandos usan la base de Neon, la misma de producción. `npm run db:reset` **borraría esos datos**. Para trabajar con la base local, cambia el nombre de ese archivo.
+- La API publicada recibe la conexión directamente de Neon. Ver [Publicar en Neon](../README.md#publicar-en-neon).
 - Las contraseñas se guardan con **scrypt** (`src/utils/password.ts`), nunca en texto plano.
 - Las citas guardan una copia del nombre del cliente, del servicio y del precio, para que el historial no cambie si después se edita o se elimina el cliente.
 
@@ -66,6 +67,8 @@ Los datos se guardan en **PostgreSQL** con **Prisma 7**, así que **no se pierde
 De lunes a sábado, de 08:00 a 18:00, con turnos cada 30 minutos. Se configura en `src/config/horario.ts`. `POST /citas` y `PATCH /citas/:id` rechazan las citas fuera de ese horario (400 `FUERA_DE_HORARIO`).
 
 ## Endpoints
+
+Todos exigen la cabecera `Authorization: Bearer <token>` con el token del login, menos `POST /auth/login` y `GET /health`. Sin un token vigente responden `401`. La sesión dura 7 días.
 
 | # | Método | Ruta | Pantalla de la app | Descripción |
 |---|--------|------|--------------------|-------------|
@@ -80,7 +83,7 @@ De lunes a sábado, de 08:00 a 18:00, con turnos cada 30 minutos. Se configura e
 | 4 | POST | `/api/v1/citas` | AgendarCita | Agenda una cita (valida cliente, servicio y cruces de horario) |
 | 5 | GET | `/api/v1/citas` | Citas | Lista las citas (filtros `fecha`, `clienteId`, `estado`) |
 | 5b | GET | `/api/v1/citas/:id` | AgendarCita (reagendar) | Detalle de una cita (404 si no existe) |
-| 5c | PATCH | `/api/v1/citas/:id` | AgendarCita (reagendar) | Reagenda: body `{ fecha?, hora?, servicioId? }`. 409 si choca o si la cita no está PENDIENTE/CONFIRMADA; 400 `FUERA_DE_HORARIO` |
+| 5c | PATCH | `/api/v1/citas/:id` | AgendarCita (reagendar) | Reagenda: body `{ fecha?, hora?, servicioId? }`. 409 si choca o si la cita no está PENDIENTE/CONFIRMADA; 400 `FUERA_DE_HORARIO` o `FECHA_PASADA` |
 | 5d | PATCH | `/api/v1/citas/:id/estado` | Citas | Body `{ estado }` con `COMPLETADA` o `NO_ASISTIO`. 409 `CITA_NO_MODIFICABLE` si la cita no está PENDIENTE/CONFIRMADA |
 | 5e | PATCH | `/api/v1/citas/:id/cancelar` | Citas | Cancela la cita y libera el horario. Body opcional `{ motivo }` (máx. 200; queda en `motivoCancelacion`). 409 `CITA_NO_MODIFICABLE` si no está PENDIENTE/CONFIRMADA |
 | 6 | GET | `/api/v1/dashboard/resumen` | Inicio | Resumen del día: citas por estado, próxima cita, total de clientes e ingresos (opcionales `fecha`, `hora`) |
@@ -132,7 +135,7 @@ Content-Type: application/json
 ```
 
 - `201` → cita creada en estado `PENDIENTE`, con `horaFin` calculada según la duración del servicio
-- `400` → faltan campos o formato de fecha/hora inválido
+- `400` → faltan campos, formato de fecha/hora inválido, `FUERA_DE_HORARIO` o `FECHA_PASADA`
 - `404` → cliente o servicio no existe (o servicio inactivo)
 - `409` → ya hay una cita que se cruza en ese horario
 

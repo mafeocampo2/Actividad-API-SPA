@@ -11,7 +11,8 @@ import {
 import { ServicioResponseDTO } from "../dto/servicio.dto";
 import { Prisma } from "../config/db";
 import { HORARIO } from "../config/horario";
-import { aHora, aMinutos, diaSemana } from "../utils/fecha";
+import { Tx, conBloqueo } from "../utils/bloqueo";
+import { aHora, aMinutos, ahoraLocal, diaSemana } from "../utils/fecha";
 import { ICitaService } from "./interfaces/cita.interface";
 import { IClienteService } from "./interfaces/cliente.interface";
 import { IServicioService } from "./interfaces/servicio.interface";
@@ -36,7 +37,6 @@ const aDTO = ({ motivoCancelacion, estado, ...resto }: FilaCita): CitaResponseDT
 
 
 export class CitaService implements ICitaService {
-    // Awilix (modo CLASSIC) inyecta los servicios y la conexión por el nombre del parámetro
     constructor(
         private clienteService: IClienteService,
         private servicioService: IServicioService,
@@ -49,23 +49,27 @@ export class CitaService implements ICitaService {
             throw new CitaError(404, "NOT_FOUND", "cliente not found");
         }
         const servicio = await this.servicioActivo(data.servicioId);
-        const { inicio, fin } = await this.validarTurno(data.fecha, data.hora, servicio);
+        this.validarNoPasado(data.fecha, data.hora);
 
-        const cita = await this.prisma.cita.create({
-            data: {
-                clienteId: cliente.id,
-                clienteNombre: cliente.nombreCompleto,
-                servicioId: servicio.id,
-                servicioNombre: servicio.nombre,
-                fecha: data.fecha,
-                hora: aHora(inicio),
-                horaFin: aHora(fin),
-                duracionMinutos: servicio.duracionMinutos,
-                precio: servicio.precio,
-                estado: "PENDIENTE",
-                notas: data.notas ?? "",
-                fechaCreacion: new Date().toISOString()
-            }
+        // De a una por día: revisar el cruce y guardar no se puede intercalar con otra reserva
+        const cita = await conBloqueo(this.prisma, claveDia(data.fecha), async (tx) => {
+            const { inicio, fin } = await this.validarTurno(tx, data.fecha, data.hora, servicio);
+            return tx.cita.create({
+                data: {
+                    clienteId: cliente.id,
+                    clienteNombre: cliente.nombreCompleto,
+                    servicioId: servicio.id,
+                    servicioNombre: servicio.nombre,
+                    fecha: data.fecha,
+                    hora: aHora(inicio),
+                    horaFin: aHora(fin),
+                    duracionMinutos: servicio.duracionMinutos,
+                    precio: servicio.precio,
+                    estado: "PENDIENTE",
+                    notas: data.notas ?? "",
+                    fechaCreacion: new Date().toISOString()
+                }
+            });
         });
         return aDTO(cita);
     }
@@ -99,19 +103,26 @@ export class CitaService implements ICitaService {
 
         const servicio = await this.servicioActivo(cambios.servicioId ?? cita.servicioId);
         const fecha = cambios.fecha ?? cita.fecha;
-        const { inicio, fin } = await this.validarTurno(fecha, cambios.hora ?? cita.hora, servicio, cita.id);
+        const hora = cambios.hora ?? cita.hora;
+        // Si solo cambia el servicio, se permite aunque la cita ya haya empezado
+        if (fecha !== cita.fecha || hora !== cita.hora) {
+            this.validarNoPasado(fecha, hora);
+        }
 
-        const actualizada = await this.prisma.cita.update({
-            where: { id },
-            data: {
-                fecha,
-                hora: aHora(inicio),
-                horaFin: aHora(fin),
-                servicioId: servicio.id,
-                servicioNombre: servicio.nombre,
-                duracionMinutos: servicio.duracionMinutos,
-                precio: servicio.precio
-            }
+        const actualizada = await conBloqueo(this.prisma, claveDia(fecha), async (tx) => {
+            const { inicio, fin } = await this.validarTurno(tx, fecha, hora, servicio, cita.id);
+            return tx.cita.update({
+                where: { id },
+                data: {
+                    fecha,
+                    hora: aHora(inicio),
+                    horaFin: aHora(fin),
+                    servicioId: servicio.id,
+                    servicioNombre: servicio.nombre,
+                    duracionMinutos: servicio.duracionMinutos,
+                    precio: servicio.precio
+                }
+            });
         });
         return aDTO(actualizada);
     }
@@ -148,7 +159,7 @@ export class CitaService implements ICitaService {
         const cierre = aMinutos(HORARIO.cierre);
         const ahoraMin = aMinutos(ahora.hora);
         // Una sola consulta para todo el día
-        const ocupadas = await this.citasQueOcupan(fecha, excluirCitaId);
+        const ocupadas = await this.citasQueOcupan(this.prisma, fecha, excluirCitaId);
 
         const slots: SlotDTO[] = [];
         for (let inicio = apertura; inicio < cierre; inicio += HORARIO.intervaloMin) {
@@ -184,8 +195,16 @@ export class CitaService implements ICitaService {
         return servicio;
     }
 
+    /** Rechaza turnos que ya empezaron (misma regla que obtenerDisponibilidad). */
+    private validarNoPasado(fecha: string, hora: string) {
+        const ahora = ahoraLocal();
+        if (fecha < ahora.fecha || (fecha === ahora.fecha && hora <= ahora.hora)) {
+            throw new CitaError(400, "FECHA_PASADA", "no se puede agendar en una fecha u hora que ya pasó");
+        }
+    }
+
     /** Valida que el turno esté dentro del horario y no choque con otra cita. */
-    private async validarTurno(fecha: string, hora: string, servicio: ServicioResponseDTO, excluirCitaId?: string) {
+    private async validarTurno(tx: Tx, fecha: string, hora: string, servicio: ServicioResponseDTO, excluirCitaId?: string) {
         const inicio = aMinutos(hora);
         const fin = inicio + servicio.duracionMinutos;
 
@@ -198,15 +217,15 @@ export class CitaService implements ICitaService {
             );
         }
         // No se permiten dos citas que se crucen el mismo día
-        if (seCruza(await this.citasQueOcupan(fecha, excluirCitaId), inicio, fin)) {
+        if (seCruza(await this.citasQueOcupan(tx, fecha, excluirCitaId), inicio, fin)) {
             throw new CitaError(409, "CONFLICT", "there is already a cita in that time slot");
         }
         return { inicio, fin };
     }
 
     /** Citas del día que ocupan horario (todas menos las canceladas). */
-    private citasQueOcupan(fecha: string, excluirCitaId?: string) {
-        return this.prisma.cita.findMany({
+    private citasQueOcupan(db: Tx, fecha: string, excluirCitaId?: string) {
+        return db.cita.findMany({
             where: {
                 fecha,
                 estado: { not: "CANCELADA" },
@@ -216,6 +235,8 @@ export class CitaService implements ICitaService {
         });
     }
 }
+
+const claveDia = (fecha: string): string => `citas:${fecha}`;
 
 const seCruza = (citas: { hora: string; horaFin: string }[], inicio: number, fin: number): boolean =>
     citas.some((c) => inicio < aMinutos(c.horaFin) && aMinutos(c.hora) < fin);

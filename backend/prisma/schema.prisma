@@ -17,6 +17,17 @@ model Usuario {
   email        String @unique
   passwordHash String // scrypt: "salt:hash" en hexadecimal
   rol          String
+  sesiones     Sesion[]
+}
+
+// Sesiones iniciadas. Se guarda el hash del token, no el token.
+model Sesion {
+  tokenHash String   @id // SHA-256 en hexadecimal
+  usuarioId String
+  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  expira    DateTime
+
+  @@index([usuarioId])
 }
 
 model Cliente {

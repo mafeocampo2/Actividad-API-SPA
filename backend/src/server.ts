@@ -19,7 +19,7 @@ export const createserver = () => {
         next();
     });
 
-    // Para que Render sepa que el servidor está vivo
+    // Para comprobar que el servidor está vivo
     app.get("/health", (_req, res) => {
         res.json({ status: "ok" });
     });

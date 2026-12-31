@@ -18,6 +18,8 @@ const EMAIL_REPETIDO = {
     code: "CONFLICT",
     message: "a cliente with this email already exists"
 };
+// Dos peticiones simultáneas con el mismo correo: la base rechaza la segunda (P2002)
+const esEmailRepetido = (error: unknown): boolean => (error as { code?: string } | null)?.code === "P2002";
 const NO_EXISTE = { code: "NOT_FOUND", message: "cliente not found" };
 
 // POST /api/v1/clientes
@@ -35,8 +37,12 @@ clienteRouter.post("/", async (req, res) => {
         return;
     }
 
-    const result = await clienteService.crearCliente(request);
-    res.status(201).json(result);
+    try {
+        res.status(201).json(await clienteService.crearCliente(request));
+    } catch (error) {
+        if (!esEmailRepetido(error)) throw error;
+        res.status(409).json(EMAIL_REPETIDO);
+    }
 });
 
 
@@ -83,8 +89,12 @@ clienteRouter.put("/:id", async (req, res) => {
         return;
     }
 
-    const result = await clienteService.actualizarCliente(req.params.id, request);
-    res.status(200).json(result);
+    try {
+        res.status(200).json(await clienteService.actualizarCliente(req.params.id, request));
+    } catch (error) {
+        if (!esEmailRepetido(error)) throw error;
+        res.status(409).json(EMAIL_REPETIDO);
+    }
 });
 
 
