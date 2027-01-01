@@ -1,5 +1,6 @@
 import { ClienteRequestDTO, ClienteResponseDTO } from "../dto/cliente.dto";
 import { Prisma } from "../config/db";
+import { Tx, conBloqueo } from "../utils/bloqueo";
 import { IClienteService } from "./interfaces/cliente.interface";
 
 // Minúsculas y sin tildes, para buscar "gomez" y encontrar "Gómez"
@@ -19,18 +20,20 @@ const limpiar = (data: ClienteRequestDTO) => ({
 
 
 export class ClienteService implements IClienteService {
-    // Awilix (modo CLASSIC) inyecta la conexión por el nombre del parámetro
     constructor(private prisma: Prisma) { }
 
     async crearCliente(data: ClienteRequestDTO): Promise<ClienteResponseDTO> {
-        const cliente = await this.prisma.cliente.create({
-            data: {
-                id: await this.siguienteId(),
-                ...limpiar(data),
-                activo: true,
-                fechaRegistro: new Date().toISOString()
-            }
-        });
+        // De a uno: así dos registros simultáneos no calculan el mismo id
+        const cliente = await conBloqueo(this.prisma, "cliente-id", async (tx) =>
+            tx.cliente.create({
+                data: {
+                    id: await this.siguienteId(tx),
+                    ...limpiar(data),
+                    activo: true,
+                    fechaRegistro: new Date().toISOString()
+                }
+            })
+        );
         return aDTO(cliente);
     }
 
@@ -77,11 +80,13 @@ export class ClienteService implements IClienteService {
         return cliente !== null && cliente.id !== excluirId;
     }
 
-    // "c-" + (el número más alto usado + 1). No reutiliza números de clientes eliminados
-    // mientras exista uno mayor.
-    private async siguienteId(): Promise<string> {
-        const ids = await this.prisma.cliente.findMany({ select: { id: true } });
-        const maximo = ids.reduce((max, { id }) => Math.max(max, numero(id)), 0);
+    // "c-" + (el número más alto usado + 1). También mira las citas: si se reutilizara el id
+    // de un cliente eliminado, el nuevo heredaría su historial.
+    private async siguienteId(tx: Tx): Promise<string> {
+        const clientes = await tx.cliente.findMany({ select: { id: true } });
+        const citas = await tx.cita.findMany({ select: { clienteId: true }, distinct: ["clienteId"] });
+        const ids = [...clientes.map((c) => c.id), ...citas.map((c) => c.clienteId)];
+        const maximo = ids.reduce((max, id) => Math.max(max, numero(id)), 0);
         return `c-${maximo + 1}`;
     }
 }

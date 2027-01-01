@@ -10,7 +10,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://mi-app-api-63nf.onrender.com/api/v1"
+        "EXPO_PUBLIC_API_URL": "https://br-billowing-breeze-bmdhopwe-api.compute.c-18.us-east-1.aws.neon.tech/api/v1"
       }
     },
     "production": {
@@ -18,7 +18,7 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://mi-app-api-63nf.onrender.com/api/v1"
+        "EXPO_PUBLIC_API_URL": "https://br-billowing-breeze-bmdhopwe-api.compute.c-18.us-east-1.aws.neon.tech/api/v1"
       }
     }
   }

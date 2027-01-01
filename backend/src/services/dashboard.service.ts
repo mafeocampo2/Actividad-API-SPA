@@ -5,7 +5,6 @@ import { IDashboardService } from "./interfaces/dashboard.interface";
 
 
 export class DashboardService implements IDashboardService {
-    // Awilix (modo CLASSIC) inyecta los servicios por el nombre del parámetro
     constructor(
         private citaService: ICitaService,
         private clienteService: IClienteService

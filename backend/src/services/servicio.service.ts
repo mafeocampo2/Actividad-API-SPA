@@ -4,7 +4,6 @@ import { IServicioService } from "./interfaces/servicio.interface";
 
 
 export class ServicioService implements IServicioService {
-    // Awilix (modo CLASSIC) inyecta la conexión por el nombre del parámetro
     constructor(private prisma: Prisma) { }
 
     async listarServicios(soloActivos: boolean): Promise<ServicioResponseDTO[]> {

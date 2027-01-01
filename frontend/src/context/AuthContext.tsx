@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState } from 'react';
-import { setAuthToken } from '../api/client';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { setAuthToken, setOnSesionVencida } from '../api/client';
 import { authApi } from '../api/services';
 import { Usuario } from '../api/types';
 
@@ -24,6 +24,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthToken(null);
     setUsuario(null);
   };
+
+  // Sesión vencida: vuelve a la pantalla de login
+  useEffect(() => {
+    setOnSesionVencida(logout);
+    return () => setOnSesionVencida(null);
+  }, []);
 
   return (
     <AuthContext.Provider value={{ usuario, login, logout }}>
